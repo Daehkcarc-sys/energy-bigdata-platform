@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <!-- single node: one copy of each block -->
+  <property><name>dfs.replication</name><value>1</value></property>
+  <property><name>dfs.namenode.name.dir</name><value>file://__DATA__/hadoop/namenode</value></property>
+  <property><name>dfs.datanode.data.dir</name><value>file://__DATA__/hadoop/datanode</value></property>
+  <property><name>dfs.permissions.enabled</name><value>true</value></property>
+  <!-- Flume / Spark streaming append small files often -->
+  <property><name>dfs.support.append</name><value>true</value></property>
+</configuration>

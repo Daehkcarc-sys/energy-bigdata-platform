@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <property><name>fs.defaultFS</name><value>hdfs://localhost:9000</value></property>
+  <property><name>hadoop.tmp.dir</name><value>__DATA__/hadoop/tmp</value></property>
+  <!-- HiveServer2 (Lina) and Airflow (Mariem) impersonate the VM user -->
+  <property><name>hadoop.proxyuser.__USER__.hosts</name><value>*</value></property>
+  <property><name>hadoop.proxyuser.__USER__.groups</name><value>*</value></property>
+  <property><name>hadoop.http.staticuser.user</name><value>__USER__</value></property>
+</configuration>

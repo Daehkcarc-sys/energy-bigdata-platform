@@ -1,0 +1,46 @@
+# Local development stack (Windows / Docker Desktop) — NOT the demo platform.
+# Same versions as the VM: Kafka 4.2.2 (KRaft) and Spark 4.1.4. HDFS is replaced
+# by a local folder (file:///data) so the Spark jobs can be tested without Hadoop.
+#
+#   docker compose -f dev/docker-compose.yml up -d kafka
+#   docker compose -f dev/docker-compose.yml run --rm spark <script> ...   (see README)
+services:
+  kafka:
+    image: apache/kafka:4.2.2
+    container_name: energy-kafka
+    ports:
+      - "9092:9092"
+    volumes:
+      - ../kafka:/project-kafka:ro
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xmx1G -Xms1G"
+
+  spark:
+    build: ./spark
+    image: energy-spark-dev:4.1.4
+    depends_on: [kafka]
+    working_dir: /project
+    volumes:
+      - ..:/project
+      - ./_data:/data
+      - ivy-cache:/home/spark/.ivy2.5.2
+    entrypoint: ["/opt/spark/bin/spark-submit",
+                 "--master", "local[2]",
+                 "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.4",
+                 "--conf", "spark.jars.ivy=/home/spark/.ivy2.5.2",
+                 "--py-files", "/project/spark/energy_schemas.py"]
+
+volumes:
+  ivy-cache:
