@@ -7,6 +7,14 @@ set -uo pipefail
 CACHE="${1:-${BIGDATA_DOWNLOADS:-$HOME/bigdata-downloads}}"
 mkdir -p "$CACHE"
 
+# one run at a time: two runs writing the same segments corrupt the archives
+LOCK="$CACHE/.download.lock"
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
+  echo "download_all is already running (pid $(cat "$LOCK"))"; exit 3
+fi
+echo $$ > "$LOCK"
+trap 'rm -f "$LOCK"; kill $(jobs -p) 2>/dev/null' EXIT
+
 MIRRORS=(https://dlcdn.apache.org https://mirrors.ocf.berkeley.edu/apache https://downloads.apache.org https://archive.apache.org/dist)
 MAVEN=https://repo1.maven.org/maven2
 
@@ -34,22 +42,27 @@ ok() {  # file is complete if gzip/jar integrity test passes
 
 SEGMENTS=${SEGMENTS:-8}
 
-remote_size() {  # Content-Length after redirects, empty if unknown or not 200
+remote_size() {  # Content-Length after redirects; empty if not 200, or if the mirror answers with an
+                 # HTML page (the Apache CDN does that for retired projects such as Sqoop)
   curl -sIL --connect-timeout 20 "$1" | tr -d '\r' |
-    awk 'tolower($1) ~ /^http/ {code=$2} tolower($1)=="content-length:" {len=$2} END {if (code==200) print len}'
+    awk 'tolower($1) ~ /^http/ {code=$2; html=0}
+         tolower($1)=="content-length:" {len=$2}
+         tolower($1)=="content-type:" && tolower($2) ~ /html/ {html=1}
+         END {if (code==200 && !html) print len}'
 }
 
 fetch_segmented() {  # dest url : Apache throttles each connection, so download N byte ranges in parallel
-  local dest=$1 url=$2 size seg k start end have pids=()
+  local dest=$1 url=$2 size seg k start end have head=0 pids=()
   size=$(remote_size "$url"); [ -n "$size" ] && [ "$size" -gt 20000000 ] || return 1
   [ "$(curl -sfL --connect-timeout 20 -r 0-9 "$url" | wc -c)" -eq 10 ] || return 1   # ranges supported?
-  seg=$(( (size + SEGMENTS - 1) / SEGMENTS ))
-  # an older single-stream partial download becomes the beginning of segment 0
-  if [ -f "$dest.part" ] && [ ! -f "$dest.seg0" ] && [ "$(stat -c%s "$dest.part")" -le "$seg" ]; then
-    mv "$dest.part" "$dest.seg0"
-  fi
+  # bytes already downloaded by a single-stream attempt are kept as the head of the file
+  if [ -f "$dest.part" ] && ! ls "$dest".seg* >/dev/null 2>&1; then mv "$dest.part" "$dest.head"; fi
+  [ -f "$dest.head" ] && head=$(stat -c%s "$dest.head")
+  [ "$head" -ge "$size" ] && { rm -f "$dest.head"; head=0; }
+  seg=$(( (size - head + SEGMENTS - 1) / SEGMENTS ))
   for k in $(seq 0 $((SEGMENTS - 1))); do
-    start=$((k * seg)); end=$((start + seg - 1)); [ "$end" -ge "$size" ] && end=$((size - 1))
+    start=$((head + k * seg)); end=$((start + seg - 1)); [ "$end" -ge "$size" ] && end=$((size - 1))
+    [ "$start" -ge "$size" ] && { : > "$dest.seg$k"; continue; }
     have=$(stat -c%s "$dest.seg$k" 2>/dev/null || echo 0)
     [ "$have" -gt $((end - start + 1)) ] && { rm -f "$dest.seg$k"; have=0; }
     if [ "$have" -lt $((end - start + 1)) ]; then
@@ -62,11 +75,12 @@ fetch_segmented() {  # dest url : Apache throttles each connection, so download 
     fi
   done
   [ ${#pids[@]} -gt 0 ] && wait "${pids[@]}"
-  for k in $(seq 0 $((SEGMENTS - 1))); do cat "$dest.seg$k"; done > "$dest.part"
+  { [ -f "$dest.head" ] && cat "$dest.head"; for k in $(seq 0 $((SEGMENTS - 1))); do cat "$dest.seg$k"; done; } > "$dest.part"
   if [ "$(stat -c%s "$dest.part")" -eq "$size" ]; then
-    mv "$dest.part" "$dest"; rm -f "$dest".seg*; return 0
+    if ok "$dest.part"; then mv "$dest.part" "$dest"; rm -f "$dest".seg* "$dest.head"; return 0; fi
+    echo "  !! corrupt archive from $url, discarding it"; rm -f "$dest".seg* "$dest.head"
   fi
-  rm -f "$dest.part"; return 1   # segments are kept: the next run resumes them
+  rm -f "$dest.part"; return 1   # head + segments are kept: the next run resumes them
 }
 
 fetch() {  # dest url...
@@ -75,10 +89,10 @@ fetch() {  # dest url...
     if fetch_segmented "$dest" "$url"; then echo "  <- $url ($SEGMENTS segments)"; return 0; fi
     [ -n "$(remote_size "$url")" ] || continue      # not on this mirror
     echo "  -> $url"
-    echo "  -> $url"
     # keep $dest.part on failure: the next attempt (or the next run) resumes it with -C -
     if curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 -C - -o "$dest.part" "$url"; then
-      mv "$dest.part" "$dest"; return 0
+      if ok "$dest.part"; then mv "$dest.part" "$dest"; return 0; fi
+      echo "  !! invalid archive from $url, trying the next mirror"; rm -f "$dest.part"
     fi
   done
   return 1
