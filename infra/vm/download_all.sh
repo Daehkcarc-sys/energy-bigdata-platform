@@ -66,10 +66,11 @@ fetch_segmented() {  # dest url : Apache throttles each connection, so download 
     have=$(stat -c%s "$dest.seg$k" 2>/dev/null || echo 0)
     [ "$have" -gt $((end - start + 1)) ] && { rm -f "$dest.seg$k"; have=0; }
     if [ "$have" -lt $((end - start + 1)) ]; then
-      ( for _ in 1 2 3 4 5; do
+      ( for _ in $(seq 1 30); do
           have=$(stat -c%s "$dest.seg$k" 2>/dev/null || echo 0)
           [ "$have" -ge $((end - start + 1)) ] && break
-          curl -sfL --connect-timeout 20 -r "$((start + have))-$end" "$url" >> "$dest.seg$k" || sleep 5
+          # abort a stalled connection (< 1 KB/s for 60 s) and resume it
+          curl -sfL --connect-timeout 20 --speed-limit 1024 --speed-time 60                -r "$((start + have))-$end" "$url" >> "$dest.seg$k" || sleep 10
         done ) &
       pids+=($!)
     fi
@@ -87,6 +88,7 @@ fetch() {  # dest url...
   local dest=$1; shift
   for url in "$@"; do
     if fetch_segmented "$dest" "$url"; then echo "  <- $url ($SEGMENTS segments)"; return 0; fi
+    ls "$dest".seg* >/dev/null 2>&1 && return 1     # segments in progress: the next pass resumes them
     [ -n "$(remote_size "$url")" ] || continue      # not on this mirror
     echo "  -> $url"
     # keep $dest.part on failure: the next attempt (or the next run) resumes it with -C -
