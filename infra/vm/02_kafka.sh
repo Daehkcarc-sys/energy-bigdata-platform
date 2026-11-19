@@ -3,14 +3,10 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/env.sh"
+source "$HERE/lib.sh"
 export JAVA_HOME=$JAVA17_HOME
 
-if [ ! -d "$KAFKA_HOME" ]; then
-  cd /tmp
-  wget -nc "https://archive.apache.org/dist/kafka/$KAFKA_VERSION/kafka_2.13-$KAFKA_VERSION.tgz"
-  tar -xzf "kafka_2.13-$KAFKA_VERSION.tgz" -C "$BIGDATA_HOME"
-  mv "$BIGDATA_HOME/kafka_2.13-$KAFKA_VERSION" "$KAFKA_HOME"
-fi
+install_archive "kafka_2.13-$KAFKA_VERSION.tgz" "kafka_2.13-$KAFKA_VERSION" "$KAFKA_HOME"
 
 CONF="$KAFKA_HOME/config/server.properties"
 mkdir -p "$BIGDATA_DATA/kafka-logs"
@@ -24,6 +20,6 @@ if [ ! -f "$BIGDATA_DATA/kafka-logs/meta.properties" ]; then
 fi
 
 bash "$HERE/kafka_ctl.sh" start
-sleep 8
+wait_port 9092 kafka 90
 bash "$HERE/../../kafka/create_topics.sh" localhost:9092
 echo "OK — next: 03_spark.sh"

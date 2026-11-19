@@ -8,3 +8,10 @@ __pycache__/
 data/raw/
 # old tracking file of the first log generator version
 data/seeds/generated_readings.txt
+dev/_downloads/
+# downloaded archives (infra/vm/download_all.sh)
+*.part
+*.tgz
+*.tar.gz
+*.jar
+tests/results/

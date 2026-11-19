@@ -3,13 +3,9 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/env.sh"
+source "$HERE/lib.sh"
 
-if [ ! -d "$HADOOP_HOME" ]; then
-  cd /tmp
-  wget -nc "https://archive.apache.org/dist/hadoop/common/hadoop-$HADOOP_VERSION/hadoop-$HADOOP_VERSION.tar.gz"
-  tar -xzf "hadoop-$HADOOP_VERSION.tar.gz" -C "$BIGDATA_HOME"
-  mv "$BIGDATA_HOME/hadoop-$HADOOP_VERSION" "$HADOOP_HOME"
-fi
+install_archive "hadoop-$HADOOP_VERSION.tar.gz" "hadoop-$HADOOP_VERSION" "$HADOOP_HOME"
 
 mkdir -p "$BIGDATA_DATA"/hadoop/{tmp,namenode,datanode}
 

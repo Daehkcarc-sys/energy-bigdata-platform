@@ -3,13 +3,9 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/env.sh"
+source "$HERE/lib.sh"
 
-if [ ! -d "$SPARK_HOME" ]; then
-  cd /tmp
-  wget -nc "https://archive.apache.org/dist/spark/spark-$SPARK_VERSION/spark-$SPARK_VERSION-bin-hadoop3.tgz"
-  tar -xzf "spark-$SPARK_VERSION-bin-hadoop3.tgz" -C "$BIGDATA_HOME"
-  mv "$BIGDATA_HOME/spark-$SPARK_VERSION-bin-hadoop3" "$SPARK_HOME"
-fi
+install_archive "spark-$SPARK_VERSION-bin-hadoop3.tgz" "spark-$SPARK_VERSION-bin-hadoop3" "$SPARK_HOME"
 
 cat > "$SPARK_HOME/conf/spark-env.sh" <<EOF
 export JAVA_HOME=$JAVA17_HOME
