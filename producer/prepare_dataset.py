@@ -26,8 +26,9 @@ REGIONS = [
 # max_kwh_per_interval = threshold used by realtime alert (a) THRESHOLD_EXCEEDED
 TARIFFS = [
     # tariff_type, label, price_eur_per_kwh, max_kwh_per_interval
-    ("Std", "Tarif standard", 0.2516, 1.50),
-    ("ToU", "Tarif heures pleines / creuses (Time of Use)", 0.2210, 1.80),
+    # thresholds ~ 99.9th percentile of the real half-hourly readings (3.24 kWh)
+    ("Std", "Tarif standard", 0.2516, 3.00),
+    ("ToU", "Tarif heures pleines / creuses (Time of Use)", 0.2210, 3.50),
 ]
 ACORN_GROUPS = ["Affluent", "Comfortable", "Adversity"]
 
@@ -79,11 +80,16 @@ def detect_columns(header):
     return idx
 
 
-def read_real(files, max_households, start, end, seed):
-    """Stream the CSV files, keep the first `max_households` distinct households
-    (or a seeded random sample when --sample is used upstream)."""
+def read_real(files, max_households, tou_households, start, end, seed):
+    """Stream the CSV files and keep the first households that have data in the
+    period. With tou_households > 0, at most that many ToU households and
+    (max_households - tou_households) Std households are kept: in the London
+    dataset the ToU households only appear in the last files (135-167)."""
     readings, households = [], {}
     rng = random.Random(seed)
+    quota = ({"ToU": tou_households, "Std": max_households - tou_households}
+             if tou_households else None)
+    taken = {"ToU": 0, "Std": 0}
     for path in files:
         with open(path, newline="", encoding="utf-8") as fh:
             reader = csv.reader(fh)
@@ -91,18 +97,22 @@ def read_real(files, max_households, start, end, seed):
             for row in reader:
                 if not row:
                     continue
-                hid = row[idx["id"]].strip()
-                if hid not in households:
-                    if len(households) >= max_households:
-                        continue
-                    households[hid] = {
-                        "tariff_type": row[idx["tariff"]].strip() if idx["tariff"] is not None else rng.choice(["Std", "ToU"]),
-                        "acorn": row[idx["acorn"]].strip() if idx["acorn"] is not None else "",
-                        "acorn_grouped": row[idx["acorn_grouped"]].strip() if idx["acorn_grouped"] is not None else "",
-                    }
                 ts = parse_ts(row[idx["ts"]])
                 if (start and ts < start) or (end and ts >= end):
                     continue
+                hid = row[idx["id"]].strip()
+                if hid not in households:
+                    tariff = row[idx["tariff"]].strip() if idx["tariff"] is not None else rng.choice(["Std", "ToU"])
+                    full = (taken.get(tariff, 0) >= quota.get(tariff, 0)) if quota \
+                        else len(households) >= max_households
+                    if full:
+                        continue
+                    taken[tariff] = taken.get(tariff, 0) + 1
+                    households[hid] = {
+                        "tariff_type": tariff,
+                        "acorn": row[idx["acorn"]].strip() if idx["acorn"] is not None else "",
+                        "acorn_grouped": row[idx["acorn_grouped"]].strip() if idx["acorn_grouped"] is not None else "",
+                    }
                 raw_kwh = row[idx["kwh"]].strip()
                 try:
                     kwh = float(raw_kwh)
@@ -184,6 +194,8 @@ def main():
     p.add_argument("csv_files", nargs="*", help="London Smart Meter CSV file(s)")
     p.add_argument("--synthetic", action="store_true", help="generate data instead of reading CSV files")
     p.add_argument("--households", type=int, default=200, help="number of households to keep (default 200)")
+    p.add_argument("--tou-households", type=int, default=0,
+                   help="how many of the households must be on the ToU tariff (real data; give a file >= 135)")
     p.add_argument("--start", default="2013-01-01", help="first day kept, YYYY-MM-DD (default 2013-01-01)")
     p.add_argument("--days", type=int, default=7, help="number of days kept (default 7)")
     p.add_argument("--seed", type=int, default=42)
@@ -195,7 +207,7 @@ def main():
     if a.synthetic:
         readings, households = read_synthetic(a.households, start, a.days, a.seed)
     elif a.csv_files:
-        readings, households = read_real(a.csv_files, a.households, start, end, a.seed)
+        readings, households = read_real(a.csv_files, a.households, a.tou_households, start, end, a.seed)
         seen = {r[0] for r in readings}  # drop households with no reading in the period
         households = {h: v for h, v in households.items() if h in seen}
     else:

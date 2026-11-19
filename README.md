@@ -35,8 +35,11 @@ Chacun installe ensuite son outil sur cette base.
 ## 2. Données
 
 ```bash
-# Données réelles : fichiers "Small LCL Data" du London Datastore (LCL-June2015v2_*.csv)
-python3 producer/prepare_dataset.py ~/datasets/LCL-June2015v2_0.csv --households 200 --start 2013-01-01 --days 7
+# Données réelles : "Partitioned LCL Data" du London Datastore
+# https://data.london.gov.uk/dataset/smartmeter-energy-use-data-in-london-households
+# dézipper dans data/raw/lcl/ (non versionné). Les foyers ToU sont dans les fichiers 135 à 167.
+python3 producer/prepare_dataset.py data/raw/lcl/LCL-June2015v2_{0..7}.csv data/raw/lcl/LCL-June2015v2_{135,136}.csv \
+    --households 200 --tou-households 40 --start 2013-01-01 --days 7
 # Ou données synthétiques (développement)
 python3 producer/prepare_dataset.py --synthetic --households 200 --days 7
 ```
@@ -70,7 +73,7 @@ Notes :
 - Une fenêtre de 5 min est écrite en Parquet quand elle est close + 1 min de watermark ; la console
   (`--console`) montre la fenêtre en cours toutes les 30 s.
 - Seuils d'alerte (a) : colonne `max_kwh_per_interval` de `tariffs` (import Sqoop dans
-  `/datalake/raw/tariffs` s'il existe, sinon copie de `data/seeds/tariffs.csv`), 1,5 kWh par défaut.
+  `/datalake/raw/tariffs` s'il existe, sinon copie de `data/seeds/tariffs.csv`), 3 kWh par défaut (Std 3,0 / ToU 3,5 kWh par demi-heure ≈ 99,9e percentile des relevés réels).
 
 ## 5. Développement local (Windows + Docker Desktop)
 

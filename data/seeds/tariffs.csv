@@ -1,3 +1,3 @@
 tariff_type,label,price_eur_per_kwh,max_kwh_per_interval,updated_at
-Std,Tarif standard,0.2516,1.5,2026-11-18 19:24:01
-ToU,Tarif heures pleines / creuses (Time of Use),0.221,1.8,2026-11-18 19:24:01
+Std,Tarif standard,0.2516,3.0,2026-11-19 08:30:28
+ToU,Tarif heures pleines / creuses (Time of Use),0.221,3.5,2026-11-19 08:30:28

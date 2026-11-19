@@ -2,3 +2,7 @@ dev/_data/
 __pycache__/
 *.pyc
 .venv/
+
+# raw dataset (too large for git): Partitioned LCL Data from London Datastore
+*.zip
+data/raw/

@@ -71,7 +71,7 @@ Puissance moyenne estimée sur l'intervalle : `consumption_kwh * 60 / interval_m
   "detected_at": "2026-11-18T10:15:31.004Z",
   "consumption_kwh": 1.92,
   "reference_kwh": 0.31,
-  "threshold_kwh": 1.5,
+  "threshold_kwh": 3.0,
   "message": "Hausse brutale : 1.920 kWh contre une moyenne mobile de 0.310 kWh"
 }
 ```
@@ -79,7 +79,7 @@ Puissance moyenne estimée sur l'intervalle : `consumption_kwh * 60 / interval_m
 | `alert_type` | Règle (cahier des charges §11.5) | `reference_kwh` |
 |---|---|---|
 | `THRESHOLD_EXCEEDED` | (a) `consumption_kwh` > seuil du tarif (`tariffs.max_kwh_per_interval`) ou seuil global | seuil appliqué |
-| `SUDDEN_SPIKE` | (b) `consumption_kwh` > `spike_factor` × moyenne mobile exponentielle du compteur | moyenne mobile |
+| `SUDDEN_SPIKE` | (b) `consumption_kwh` > 4 × moyenne mobile exponentielle du compteur **et** au moins 1,5 kWh au-dessus (réglé sur les données réelles) | moyenne mobile |
 | `NO_DATA` | (c) aucune mesure du compteur depuis `no_data_seconds` (temps de traitement) | `null` |
 
 ## 4. Sorties HDFS (zones raw et analytics)
