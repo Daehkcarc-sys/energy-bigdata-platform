@@ -7,7 +7,7 @@ set -uo pipefail
 CACHE="${1:-${BIGDATA_DOWNLOADS:-$HOME/bigdata-downloads}}"
 mkdir -p "$CACHE"
 
-MIRRORS=(https://mirrors.ocf.berkeley.edu/apache https://downloads.apache.org https://archive.apache.org/dist)
+MIRRORS=(https://dlcdn.apache.org https://mirrors.ocf.berkeley.edu/apache https://downloads.apache.org https://archive.apache.org/dist)
 MAVEN=https://repo1.maven.org/maven2
 
 # file|path under the Apache dist tree
