@@ -35,5 +35,5 @@ LINE="source $HERE/env.sh"
 grep -qxF "$LINE" ~/.bashrc || echo "$LINE" >> ~/.bashrc
 
 # all Apache archives in one go (cached, resumable)
-bash "$HERE/download_all.sh" "$BIGDATA_DOWNLOADS"
+[ "${SKIP_DOWNLOAD:-0}" = 1 ] || bash "$HERE/download_all.sh" "$BIGDATA_DOWNLOADS"
 echo "OK — open a new shell (or 'source ~/.bashrc') then run 01_hadoop.sh"

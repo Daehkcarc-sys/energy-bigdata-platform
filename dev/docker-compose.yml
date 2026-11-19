@@ -27,6 +27,17 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_HEAP_OPTS: "-Xmx1G -Xms1G"
 
+  mysql:
+    image: mysql:8
+    container_name: energy-mysql
+    command: ["--local-infile=1"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - ..:/project:ro
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+      - mysql-data:/var/lib/mysql
+
   spark:
     build: ./spark
     image: energy-spark-dev:4.1.4
@@ -44,3 +55,4 @@ services:
 
 volumes:
   ivy-cache:
+  mysql-data:

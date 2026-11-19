@@ -1,0 +1,26 @@
+# Whole platform in one Ubuntu 22.04 container, as a stand-in for the VirtualBox VM.
+#   docker compose -f dev/platform/docker-compose.yml up -d --build
+#   docker exec -it energy-platform bash        # then: bash infra/vm/install_all.sh
+# Web UIs on Windows: same ports as the VM's port forwards.
+services:
+  platform:
+    build: .
+    image: energy-platform:ubuntu22.04
+    container_name: energy-platform
+    hostname: energy-vm
+    volumes:
+      - ../..:/home/bigdata/energy                         # the project (scripts, data)
+      - ../_downloads:/home/bigdata/bigdata-downloads      # Apache archives (download_all.sh)
+      - platform-opt:/opt/bigdata                          # installed tools + HDFS + Kafka data
+    ports:
+      - "9870:9870"    # HDFS NameNode
+      - "8088:8088"    # YARN ResourceManager
+      - "4040:4040"    # Spark UI (raw archiver)
+      - "4041:4041"    # Spark UI (realtime KPIs)
+      - "8080:8080"    # Airflow
+      - "8089:8089"    # Superset
+      - "10002:10002"  # HiveServer2 UI
+    shm_size: "1gb"
+
+volumes:
+  platform-opt:

@@ -66,7 +66,7 @@ infra/vm/run_streaming.sh stop
 | Alerte seuil / hausse | `python3 producer/send_test_reading.py --meter-id MTR000002 --household-id MAC000002 --kwh 4.5` | `THRESHOLD_EXCEEDED` + `SUDDEN_SPIKE` dans `energy_alerts` |
 | Alerte absence | `run_streaming.sh producer --silence-meter MTR000003 --silence-at-slot 10` | `NO_DATA` ~2 min après |
 | Tolérance aux pannes | `run_streaming.sh stop`, producteur continue, `run_streaming.sh start` | reprise depuis le checkpoint ; l'audit reste `OK` |
-| Consommateurs indépendants | `kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list` | groupes `raw_archiver-*` et `realtime_kpis-*` |
+| Consommateurs indépendants | interfaces Spark :4040 et :4041 (onglet Structured Streaming) | deux jobs lisent le même topic, chacun avec ses offsets dans son checkpoint HDFS |
 
 Notes :
 - Le temps est compressé : avec `--slot-seconds 5`, une journée (48 créneaux) dure 4 minutes.

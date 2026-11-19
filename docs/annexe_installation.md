@@ -21,12 +21,12 @@ scripts du dépôt `infra/vm/` ; les commandes essentielles sont reprises ici po
 | Hyperviseur | Oracle VirtualBox 7.2 (hôte Windows 11, 31 Go de RAM) |
 | Système | Ubuntu Server 22.04 LTS 64 bits |
 | Ressources | 14 Go de RAM, 8 vCPU, disque dynamique de 60 Go |
-| Réseau | NAT + redirection de ports (9870, 8088, 8080, 8089, 10002) pour ouvrir les interfaces web depuis l'hôte |
+| Réseau | NAT + redirection de ports (9870, 8088, 4040, 4041, 8080, 8089, 10002) pour ouvrir les interfaces web depuis l'hôte |
 
 Création :
 1. VirtualBox → Nouvelle → Ubuntu (64-bit), 14336 Mo, 8 CPU, VDI dynamique 60 Go.
 2. Installer Ubuntu Server 22.04 (OpenSSH coché), utilisateur `bigdata`.
-3. Configuration → Réseau → Avancé → Redirection de ports : `9870, 8088, 8080, 8089, 10002` (hôte = invité).
+3. Configuration → Réseau → Avancé → Redirection de ports : `9870, 8088, 4040, 4041, 8080, 8089, 10002` (hôte = invité).
 4. Facultatif : dossier partagé contenant les archives déjà téléchargées (`~/bigdata-downloads`).
 
 Puis dans la VM :
@@ -102,7 +102,9 @@ effacé au redémarrage) et `auto.create.topics.enable=false`.
 
 **Producteur** : `producer/meter_producer.py` (bibliothèque `confluent-kafka`, `acks=all`,
 idempotence activée, clé = `meter_id`). **Consommateurs** : deux jobs Spark Structured Streaming
-avec deux groupes distincts — `raw_archiver` (archivage HDFS) et `realtime_kpis` (indicateurs et alertes).
+indépendants — `raw_archiver` (archivage HDFS) et `realtime_kpis` (indicateurs et alertes). Spark ne
+valide pas ses offsets dans un groupe Kafka : il les conserve dans son répertoire de checkpoint, ce qui
+garantit l'écriture exactement une fois après un redémarrage.
 
 Vérification : `tests/run_all.sh kafka`.
 

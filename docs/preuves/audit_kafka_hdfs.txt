@@ -1,0 +1,4 @@
+# Audit Kafka -> zone brute (rejeu complet 1-7 janvier 2013, 2026-11-19 14:34:32)
+Kafka  meter_readings      66875 messages  p0=18816 p1=27167 p2=20892
+HDFS   raw zone            66875 lines     (204 files)
+OK: no message lost, no duplicate

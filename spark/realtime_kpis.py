@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flux 4 — real-time energy indicators and alerts (Spark Structured Streaming).
 
-Reads `meter_readings` with its own consumer group (independent of Flux 1) and
+Reads `meter_readings` independently of Flux 1 (own offsets, kept in its checkpoint) and
 runs three streaming queries:
 
   1. energy_kpi_5min : 5-minute windows on event_ts — total kWh, average kWh per
@@ -171,8 +171,8 @@ def main():
     global_kpi = (readings.groupBy(win)
                   .agg(F.round(F.sum("consumption_kwh"), 4).alias("total_kwh"),
                        F.count("*").alias("readings"),
-                       F.approx_count_distinct("meter_id").alias("active_meters"),
-                       F.approx_count_distinct("household_id").alias("active_households"),
+                       F.approx_count_distinct("meter_id", 0.01).alias("active_meters"),
+                       F.approx_count_distinct("household_id", 0.01).alias("active_households"),
                        F.avg("consumption_kwh").alias("avg_kwh_per_reading"),
                        F.avg("power_kw").alias("avg_power_kw"))
                   .select(F.col("window.start").alias("window_start"),

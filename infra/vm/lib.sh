@@ -6,7 +6,13 @@ install_archive() {
   local file=$1 inner=$2 target=$3
   if [ -d "$target" ]; then echo "already installed: $target"; return 0; fi
   if [ ! -f "$BIGDATA_DOWNLOADS/$file" ]; then
-    bash "$(dirname "${BASH_SOURCE[0]}")/download_all.sh" "$BIGDATA_DOWNLOADS" || true
+    if [ "${SKIP_DOWNLOAD:-0}" = 1 ]; then
+      # the archives are being downloaded by someone else (e.g. the host, shared folder): wait
+      echo "waiting for $BIGDATA_DOWNLOADS/$file ..."
+      for _ in $(seq 1 1080); do [ -f "$BIGDATA_DOWNLOADS/$file" ] && break; sleep 10; done
+    else
+      bash "$(dirname "${BASH_SOURCE[0]}")/download_all.sh" "$BIGDATA_DOWNLOADS" || true
+    fi
   fi
   [ -f "$BIGDATA_DOWNLOADS/$file" ] || { echo "missing $BIGDATA_DOWNLOADS/$file"; exit 1; }
   tar -xzf "$BIGDATA_DOWNLOADS/$file" -C "$BIGDATA_HOME"

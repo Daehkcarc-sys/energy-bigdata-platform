@@ -80,12 +80,12 @@ reprise après panne sans perte ni doublon) et `demo/show_outputs.sh flume`.
 | Outil | Entrée | Sortie | Résultat mesuré |
 |---|---|---|---|
 | **Producteur Python** | CSV London Smart Meter | messages JSON dans `meter_readings` (clé `meter_id`) | 200 compteurs, 1 créneau de 30 min toutes les 5 s |
-| **Kafka** | messages du producteur | topics `meter_readings` (3 partitions, 7 j) et `energy_alerts` | relu par 2 groupes indépendants ; audit **29 842 messages = 29 842 lignes HDFS** |
+| **Kafka** | messages du producteur | topics `meter_readings` (3 partitions, 7 j) et `energy_alerts` | lu par 2 consommateurs Spark indépendants (offsets dans leurs checkpoints) ; audit sur la semaine complète **66 875 messages = 66 875 lignes archivées** |
 | **Spark streaming (raw)** | `meter_readings` | `/datalake/raw/meter_readings` (JSON, par jour) | archivage exactement une fois, reprise sur checkpoint |
 | **Spark streaming (KPI)** | `meter_readings` | `rt_energy_kpi_5min`, `rt_meter_kpi_5min`, `rt_energy_alerts` + topic `energy_alerts` | kWh, compteurs actifs, puissance par fenêtre de 5 min ; alertes seuil, hausse brutale, absence de données |
 | **Flume** | fichiers de logs | `/datalake/raw/meter_logs/dt=…` | 7 types d'événements, aucune ligne perdue après arrêt de l'agent |
 | **Sqoop import** | MySQL `energy_db` | `/datalake/raw/{regions,tariffs,households,meters}` | 6 régions, 2 tarifs, 200 foyers, 200 compteurs ; en incrémental, seules les 2 lignes modifiées sont relues |
-| **Spark batch** | zone brute + référentiel | zones `curated` et `analytics` (Parquet) | 29 842 mesures nettoyées, 30 135 événements de logs, 273 anomalies, KPI par jour et région |
+| **Spark batch** | zone brute + référentiel | zones `curated` et `analytics` (Parquet) | 66 875 mesures nettoyées, 67 308 événements de logs, 611 anomalies (99 au-dessus du seuil, 512 pics inhabituels), 42 lignes de KPI (7 jours × 6 régions), disponibilité 99,52 % |
 | **Hive** | fichiers HDFS | 17 tables externes (base `energy`) | requêtes SQL sans copier les données |
 | **Sqoop export** | `/datalake/analytics/energy_kpi_daily_csv` | table MySQL `energy_kpi_daily` | une ligne par jour et par région, ré-export sans doublon (upsert) |
 | **Airflow** | — | DAG `energy_daily_pipeline` | import → batch → Hive → export, avec reprise sur erreur |
@@ -114,6 +114,11 @@ Créés automatiquement par `superset/bootstrap_dashboards.py`, connectés à Hi
 - liste des anomalies (seuil tarifaire et pics inhabituels).
 
 Accès : http://localhost:8089 (admin / admin).
+
+**Sans la VM :** `demo/dashboard_preview.html` présente les mêmes graphiques, générés à partir des
+sorties réelles du pipeline (rejeu complet de la semaine : 167 alertes temps réel, 611 anomalies,
+17 203 kWh, disponibilité 99,52 %). Il s'ouvre dans un navigateur sans rien lancer. Captures et
+fichiers de résultats : `docs/preuves/`.
 
 ## 7. Autres points demandés
 

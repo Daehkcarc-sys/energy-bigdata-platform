@@ -13,12 +13,12 @@ MAVEN=https://repo1.maven.org/maven2
 # file|path under the Apache dist tree
 APACHE_FILES=(
   "hadoop-3.3.6.tar.gz|hadoop/common/hadoop-3.3.6"
-  "kafka_2.13-4.2.2.tgz|kafka/4.2.2"
-  "spark-4.1.4-bin-hadoop3.tgz|spark/spark-4.1.4"
   "apache-flume-1.11.0-bin.tar.gz|flume/1.11.0"
   "sqoop-1.4.7.bin__hadoop-2.6.0.tar.gz|sqoop/1.4.7"
   "apache-hive-4.0.1-bin.tar.gz|hive/hive-4.0.1"
   "apache-tez-0.10.4-bin.tar.gz|tez/0.10.4"
+  "kafka_2.13-4.2.2.tgz|kafka/4.2.2"
+  "spark-4.1.4-bin-hadoop3.tgz|spark/spark-4.1.4"
 )
 MAVEN_FILES=(
   "mysql-connector-j-8.4.0.jar|com/mysql/mysql-connector-j/8.4.0"
@@ -85,18 +85,18 @@ fetch() {  # dest url...
 }
 
 status=0
+for entry in "${MAVEN_FILES[@]}"; do
+  f=${entry%%|*}; p=${entry#*|}
+  if [ -f "$CACHE/$f" ]; then echo "OK  $f (cached)"; continue; fi
+  echo "GET $f"
+  fetch "$CACHE/$f" "$MAVEN/$p/$f" && echo "OK  $f" || { echo "FAIL $f"; status=1; }
+done
 for entry in "${APACHE_FILES[@]}"; do
   f=${entry%%|*}; p=${entry#*|}
   if [ -f "$CACHE/$f" ] && ok "$CACHE/$f"; then echo "OK  $f (cached)"; continue; fi
   echo "GET $f"
   urls=(); for m in "${MIRRORS[@]}"; do urls+=("$m/$p/$f"); done
   fetch "$CACHE/$f" "${urls[@]}" && ok "$CACHE/$f" && echo "OK  $f" || { echo "FAIL $f"; status=1; }
-done
-for entry in "${MAVEN_FILES[@]}"; do
-  f=${entry%%|*}; p=${entry#*|}
-  if [ -f "$CACHE/$f" ]; then echo "OK  $f (cached)"; continue; fi
-  echo "GET $f"
-  fetch "$CACHE/$f" "$MAVEN/$p/$f" && echo "OK  $f" || { echo "FAIL $f"; status=1; }
 done
 ls -la "$CACHE"
 exit $status

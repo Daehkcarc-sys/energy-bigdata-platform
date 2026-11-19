@@ -59,7 +59,9 @@ if step 2; then
   sleep 10
   run "JAVA_HOME=$JAVA17_HOME kafka-console-consumer.sh --bootstrap-server $B --topic meter_readings --max-messages 3 2>/dev/null"
   run "JAVA_HOME=$JAVA17_HOME kafka-consumer-groups.sh --bootstrap-server $B --list"
-  say "Deux groupes : raw_archiver (archivage HDFS) et realtime_kpis (indicateurs) lisent le même topic."
+  say "Deux consommateurs indépendants lisent le même topic : raw_archiver (archivage HDFS) et realtime_kpis"
+  say "(indicateurs). Spark ne valide pas ses offsets dans Kafka : il les garde dans son checkpoint (exactly-once),"
+  say "c'est pourquoi seuls les consommateurs console apparaissent ci-dessus. Voir :4040 et :4041."
   sleep 30
   run "hdfs dfs -ls -R /datalake/raw/meter_readings | tail -4"
   pause
