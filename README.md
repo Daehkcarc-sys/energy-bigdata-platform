@@ -16,7 +16,8 @@ Spécification : `Cahier_des_charges_Big_Data_Energie.docx`.
 | `docs/contrat_donnees_kafka.md` | **Contrat de données** : identifiants, JSON des messages, sorties HDFS | toute l'équipe |
 | `data/` | Sous-ensemble rejoué + `seeds/` (CSV pour les tables MySQL) | Amine → Lina |
 | `dev/` | Environnement de test local Docker (Kafka + Spark), hors démo | Amine |
-| *(à venir)* `flume/`, `sqoop/`, `airflow/`, `superset/`, `spark/batch/` | | Maryem, Lina, Mariem |
+| `flume/` | `generate_gateway_logs.py` : logs JSON des passerelles (7 types d'événements, même rythme que le producteur Kafka) ; config de l'agent à venir | Maryem |
+| *(à venir)* `sqoop/`, `airflow/`, `superset/`, `spark/batch/` | | Lina, Mariem |
 
 ## 1. Installer la VM de référence (Ubuntu 22.04, 14 Go, 8 vCPU)
 

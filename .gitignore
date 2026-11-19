@@ -6,3 +6,5 @@ __pycache__/
 # raw dataset (too large for git): Partitioned LCL Data from London Datastore
 *.zip
 data/raw/
+# old tracking file of the first log generator version
+data/seeds/generated_readings.txt
