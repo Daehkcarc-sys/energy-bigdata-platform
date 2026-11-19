@@ -36,10 +36,10 @@ fetch() {  # dest url...
   local dest=$1; shift
   for url in "$@"; do
     echo "  -> $url"
-    if curl -fL --retry 3 --connect-timeout 20 -C - -o "$dest.part" "$url"; then
+    # keep $dest.part on failure: the next attempt (or the next run) resumes it with -C -
+    if curl -fL --retry 5 --retry-delay 5 --connect-timeout 20 -C - -o "$dest.part" "$url"; then
       mv "$dest.part" "$dest"; return 0
     fi
-    rm -f "$dest.part"
   done
   return 1
 }
