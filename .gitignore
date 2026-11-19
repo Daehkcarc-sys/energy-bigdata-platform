@@ -15,3 +15,4 @@ dev/_downloads/
 *.tar.gz
 *.jar
 tests/results/
+*.seg[0-9]*
