@@ -16,3 +16,5 @@ dev/_downloads/
 *.jar
 tests/results/
 *.seg[0-9]*
+# Office lock files
+~$*

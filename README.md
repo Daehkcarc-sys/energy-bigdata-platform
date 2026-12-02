@@ -1,98 +1,146 @@
-# Plateforme Big Data de suivi énergétique
+# Plateforme Big Data de suivi énergétique en temps réel
 
-Projet Big Data — Amine Essid, Maryem Jawedi, Lina Mansour, Mariem Bouaziz.
+Kafka · Flume · Sqoop · HDFS · Spark · Hive · Airflow · Superset
+
+Projet Big Data — **Amine Essid, Maryem Jawedi, Lina Mansour, Mariem Bouaziz** — 3e année, 2026.
 Spécification : `Cahier_des_charges_Big_Data_Energie.docx`.
+
+## Problématique
+
+Comment collecter de façon fiable les mesures des compteurs intelligents (temps réel), les journaux
+techniques des passerelles et les données de référence (foyers, compteurs, régions, tarifs) dans un
+stockage distribué unique, puis les croiser pour suivre la consommation, détecter les anomalies et
+produire des indicateurs en temps réel et en différé ?
+
+Chaque type de donnée est confié à l'outil conçu pour lui ; les trois alimentent un lac HDFS à trois
+zones (brute, nettoyée, agrégée) :
+
+| Flux | Source | Outil | Destination |
+|---|---|---|---|
+| 1 | Mesures des compteurs (London Smart Meter) | **Kafka** → Spark | `/datalake/raw/meter_readings` |
+| 2 | Logs des passerelles | **Flume** (TAILDIR → file → HDFS) | `/datalake/raw/meter_logs` |
+| 3 | Base relationnelle MySQL `energy_db` | **Sqoop** import / export | `/datalake/raw/{regions,tariffs,households,meters}` ↔ `energy_kpi_daily` |
+| 4 | Topic `meter_readings` | Spark Structured Streaming | indicateurs 5 min + topic `energy_alerts` |
+
+Puis : Spark batch quotidien → Hive (tables externes) → Superset ; Airflow orchestre
+`sqoop import → spark batch → hive msck → sqoop export`.
+
+## Organisation de l'équipe (cahier des charges §15)
+
+| Membre | Partie technique | Recherche et présentation | Livrables dans le dépôt |
+|---|---|---|---|
+| **Amine Essid** | Kafka (KRaft), producteur Python de mesures, Spark Structured Streaming, alertes énergétiques | Chap. 4 (Kafka), cas Uber (7.2) | Flux 1 et 4 : `kafka/`, `producer/`, `spark/*.py`, `tools/audit_counts.py` |
+| **Maryem Jawedi** | Flume, générateur de logs techniques des passerelles | Chap. 5 (Flume), cas SFR (7.1) | Flux 2 : `flume/` (agent `energy_logs.conf`, générateur) |
+| **Lina Mansour** | MySQL, Sqoop import incrémental et export vers `energy_kpi_daily`, tables Hive | Chap. 6 (Sqoop), cas Apollo Group / Coupons.com (7.3) | Flux 3 : `mysql/`, `sqoop/`, `hive/` |
+| **Mariem Bouaziz** | Spark batch, DAG Airflow, tableaux de bord Superset | Chap. 2 et 3 (Big Data, écosystème Hadoop) | `spark/batch/`, `airflow/`, `superset/` |
+
+| Tâche commune | Coordination | Dans le dépôt |
+|---|---|---|
+| Installation de la VM de référence (Hadoop, HDFS, YARN, Java 8 et 17) | Amine Essid | `infra/vm/00` à `03`, `env.sh`, `install_all.sh` ; chacun ajoute le script de son outil |
+| Présentation PowerPoint (livrable 3.1) | Mariem Bouaziz | `docs/*.pptx` |
+| Annexe d'installation (livrable 3.3) | Lina Mansour | `docs/annexe_installation.md`, `docs/Annexe_installation.docx` |
+| Répétition de la démonstration sur une VM réinstallée (livrable 3.2) | Maryem Jawedi | `demo/`, `tests/`, `docs/demo_sans_vm.md` |
+
+Points de jonction (contrat de données : `docs/contrat_donnees_kafka.md`) : schéma JSON des mesures
+(Amine → Mariem), identifiants `household_id` / `meter_id` dans les logs (Maryem → Amine), schéma de
+`energy_kpi_daily` (Lina → Mariem), ordre des tâches du DAG (Mariem, Lina).
 
 ## Arborescence
 
-| Dossier | Contenu | Responsable |
+| Dossier / fichier | Contenu | Responsable |
 |---|---|---|
-| `infra/vm/` | Installation de la VM de référence : Java 8+17, Hadoop 3.3.6, Kafka 4.2.2, Spark 4.1.4, lac HDFS | Amine (coord.) |
-| `kafka/` | Création des topics `meter_readings` et `energy_alerts` | Amine |
-| `producer/` | Préparation du dataset London Smart Meter, producteur Kafka, injection de mesure de test | Amine |
-| `spark/` | Flux 1 `raw_archiver.py` (Kafka → HDFS raw), Flux 4 `realtime_kpis.py` (KPI 5 min + alertes) | Amine |
-| `tools/` | `audit_counts.py` : contrôle messages Kafka = lignes HDFS | Amine |
-| `hive/realtime_tables.sql` | Tables Hive externes sur les sorties temps réel | Amine → Lina / Mariem |
-| `docs/contrat_donnees_kafka.md` | **Contrat de données** : identifiants, JSON des messages, sorties HDFS | toute l'équipe |
-| `data/` | Sous-ensemble rejoué + `seeds/` (CSV pour les tables MySQL) | Amine → Lina |
-| `dev/` | Environnement de test local Docker (Kafka + Spark), hors démo | Amine |
-| `flume/` | `generate_gateway_logs.py` : logs JSON des passerelles (7 types d'événements, même rythme que le producteur Kafka) ; config de l'agent à venir | Maryem |
-| *(à venir)* `sqoop/`, `airflow/`, `superset/`, `spark/batch/` | | Lina, Mariem |
+| `infra/vm/` | Installation de la VM, un script par outil (`00` prérequis … `10` Superset), `install_all.sh`, `download_all.sh` | Amine (coord.) + chaque membre pour son outil |
+| `kafka/` | Création des topics `meter_readings` (3 partitions) et `energy_alerts` | Amine |
+| `producer/` | Préparation du dataset, producteur Kafka, injection d'une mesure de test | Amine |
+| `spark/raw_archiver.py`, `spark/realtime_kpis.py` | Flux 1 (Kafka → zone brute) et Flux 4 (KPI par fenêtre + alertes) | Amine |
+| `flume/` | Agent `energy_logs.conf`, `flume_ctl.sh`, générateur de logs (7 types d'événements) | Maryem |
+| `mysql/` | Schéma `energy_db`, chargement des données de référence, mise à jour de démonstration | Lina |
+| `sqoop/` | Jobs d'import incrémental enregistrés et export `energy_kpi_daily` | Lina |
+| `hive/` | Tables externes des zones brute, temps réel, nettoyée et agrégée ; `hive_ctl.sh` | Lina |
+| `spark/batch/` | Traitement quotidien : nettoyage, logs, jointures, KPI, anomalies, disponibilité | Mariem |
+| `airflow/` | DAG `energy_daily_pipeline`, `airflow_ctl.sh` | Mariem |
+| `superset/` | Configuration, création des deux tableaux de bord par l'API | Mariem |
+| `tests/` | Versions + tests Kafka, Flume, Sqoop, chaîne complète (résultats dans `tests/results/`) | chacun pour son outil |
+| `demo/` | Démonstration guidée `demo.sh`, sorties par outil `show_outputs.sh`, tableau de bord hors ligne | Maryem (coord.) |
+| `dev/` | Exécution sans VM : Docker (Kafka, Spark, MySQL), lanceur `demo_local.ps1`, conteneur plateforme | commun |
+| `data/` | Sous-ensemble rejoué (200 foyers, 1–7 janvier 2013) et `seeds/` pour MySQL | commun |
+| `docs/` | Contrat de données, annexe d'installation, réponses aux questions, preuves, présentation, dossier de soutenance | commun |
+| `platform.sh` | Démarrer / arrêter / état de toute la plateforme | commun |
 
-## 1. Installer la VM de référence (Ubuntu 22.04, 14 Go, 8 vCPU)
+## Versions
+
+Hadoop 3.3.6 · **Kafka 4.2.2 (KRaft)** · **Flume 1.11.0** · **Sqoop 1.4.7** + MySQL 8.0 (Connector/J 8.4.0) ·
+Spark 4.1.4 · Hive 4.0.1 + Tez 0.10.4 · Airflow 3.3.2 · Superset 6.1.0 · Ubuntu 22.04, OpenJDK 8 et 17.
+Justifications : `docs/annexe_installation.md` §3. Lecture depuis les binaires : `tests/versions.sh`.
+
+## Données
+
+**London Datastore — SmartMeter Energy Consumption Data in London Households** (projet Low Carbon
+London) : https://data.london.gov.uk/dataset/smartmeter-energy-use-data-in-london-households
 
 ```bash
-git clone <repo> ~/energy && cd ~/energy
-bash infra/vm/00_prerequisites.sh && source ~/.bashrc
-bash infra/vm/01_hadoop.sh      # HDFS :9870, YARN :8088
-bash infra/vm/02_kafka.sh       # KRaft, topics créés
-bash infra/vm/03_spark.sh       # + arborescence /datalake
-```
-
-Java 8 est le JDK par défaut (Hadoop, Hive, Flume, Sqoop). Kafka et Spark forcent Java 17
-eux-mêmes (`kafka_ctl.sh`, `spark-env.sh`, `spark-defaults.conf` pour les conteneurs YARN).
-Chacun installe ensuite son outil sur cette base.
-
-## 2. Données
-
-```bash
-# Données réelles : "Partitioned LCL Data" du London Datastore
-# https://data.london.gov.uk/dataset/smartmeter-energy-use-data-in-london-households
-# dézipper dans data/raw/lcl/ (non versionné). Les foyers ToU sont dans les fichiers 135 à 167.
+# "Partitioned LCL Data" dézippé dans data/raw/lcl/ (non versionné) ; foyers ToU dans les fichiers 135 à 167
 python3 producer/prepare_dataset.py data/raw/lcl/LCL-June2015v2_{0..7}.csv data/raw/lcl/LCL-June2015v2_{135,136}.csv \
     --households 200 --tou-households 40 --start 2013-01-01 --days 7
-# Ou données synthétiques (développement)
-python3 producer/prepare_dataset.py --synthetic --households 200 --days 7
 ```
 
-Sorties : `data/meter_readings_subset.csv` et `data/seeds/{households,meters,regions,tariffs}.csv`.
+Sorties : `data/meter_readings_subset.csv` (67 151 relevés) et `data/seeds/*.csv` (tables MySQL).
 
-## 3. Lancer la chaîne temps réel (VM)
+## Installation (VM Ubuntu 22.04, 14 Go, 8 vCPU)
 
 ```bash
-infra/vm/run_streaming.sh start          # Flux 1 + Flux 4 (Spark local[2])
-infra/vm/run_streaming.sh producer       # rejoue 1 créneau de 30 min toutes les 5 s
-tail -f /opt/bigdata/data/logs/energy-realtime-kpis.log   # KPI 5 min en console
-kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic energy_alerts
-infra/vm/run_streaming.sh stop
+git clone https://github.com/Daehkcarc-sys/energy-bigdata-platform.git ~/energy && cd ~/energy
+bash infra/vm/install_all.sh          # 00 prérequis → 10 Superset, un journal par étape
+./platform.sh status                  # services et interfaces web
 ```
 
-## 4. Scénario de démonstration (ma partie, §14 du cahier des charges)
+Détail outil par outil : `docs/annexe_installation.md` (version Word : `docs/Annexe_installation.docx`).
 
-| Étape | Commande | Ce qu'on montre |
-|---|---|---|
-| Kafka → HDFS | `run_streaming.sh producer --max-slots 40` puis `python3 tools/audit_counts.py` | `OK: no message lost` ; `hdfs dfs -ls /datalake/raw/meter_readings` |
-| Indicateurs 5 min | log de `energy-realtime-kpis` (console) | total kWh, compteurs actifs, puissance estimée |
-| Alerte seuil / hausse | `python3 producer/send_test_reading.py --meter-id MTR000002 --household-id MAC000002 --kwh 4.5` | `THRESHOLD_EXCEEDED` + `SUDDEN_SPIKE` dans `energy_alerts` |
-| Alerte absence | `run_streaming.sh producer --silence-meter MTR000003 --silence-at-slot 10` | `NO_DATA` ~2 min après |
-| Tolérance aux pannes | `run_streaming.sh stop`, producteur continue, `run_streaming.sh start` | reprise depuis le checkpoint ; l'audit reste `OK` |
-| Consommateurs indépendants | interfaces Spark :4040 et :4041 (onglet Structured Streaming) | deux jobs lisent le même topic, chacun avec ses offsets dans son checkpoint HDFS |
+| Interface | Adresse |
+|---|---|
+| HDFS | http://localhost:9870 |
+| YARN | http://localhost:8088 |
+| Spark (streaming) | http://localhost:4040 et :4041 |
+| Airflow | http://localhost:8080 |
+| Superset (admin / admin) | http://localhost:8089 |
+| HiveServer2 | http://localhost:10002 |
 
-Notes :
-- Le temps est compressé : avec `--slot-seconds 5`, une journée (48 créneaux) dure 4 minutes.
-  Les fenêtres de 5 minutes portent sur `event_ts` (heure d'émission), `original_ts` garde l'heure réelle.
-- Une fenêtre de 5 min est écrite en Parquet quand elle est close + 1 min de watermark ; la console
-  (`--console`) montre la fenêtre en cours toutes les 30 s.
-- Seuils d'alerte (a) : colonne `max_kwh_per_interval` de `tariffs` (import Sqoop dans
-  `/datalake/raw/tariffs` s'il existe, sinon copie de `data/seeds/tariffs.csv`), 3 kWh par défaut (Std 3,0 / ToU 3,5 kWh par demi-heure ≈ 99,9e percentile des relevés réels).
+## Exécution
 
-## 5. Développement local (Windows + Docker Desktop)
-
-```powershell
-docker compose -f dev/docker-compose.yml up -d kafka
-docker exec energy-kafka bash /project-kafka/create_topics.sh localhost:9092
-pip install -r producer/requirements.txt
-python producer/meter_producer.py --slot-seconds 2
-# Spark (dans le conteneur, HDFS remplacé par file:///data -> dev/_data)
-docker compose -f dev/docker-compose.yml run --rm spark /project/spark/raw_archiver.py --bootstrap kafka:29092 --base file:///data
-docker compose -f dev/docker-compose.yml run --rm spark /project/spark/realtime_kpis.py --bootstrap kafka:29092 --base file:///data --tariffs-path /project/data/seeds/tariffs.csv --console
-python tools/audit_counts.py --local-dir dev/_data/datalake/raw/meter_readings
+```bash
+./platform.sh start                   # HDFS, YARN, MySQL, Kafka, Hive, Flume, Airflow, Superset
+infra/vm/run_streaming.sh start       # Flux 1 et 4 (Spark)
+infra/vm/run_streaming.sh producer    # rejeu des mesures dans Kafka
+flume/flume_ctl.sh generator          # logs des passerelles collectés par Flume
+airflow/airflow_ctl.sh run            # sqoop import → spark batch → hive → sqoop export
+demo/demo.sh                          # démonstration guidée (§14 du cahier des charges)
+tests/run_all.sh                      # versions + tests de chaque outil
+./platform.sh stop
 ```
 
-## Points de jonction (à valider au point hebdo)
+Sans VM (Windows + Docker Desktop) : `powershell -ExecutionPolicy Bypass -File dev\demo_local.ps1 -Reset`
+ouvre Kafka, Spark, MySQL et le générateur de logs dans des onglets séparés, ainsi que le tableau de
+bord hors ligne `demo/dashboard_preview.html`. Voir `docs/demo_sans_vm.md`.
 
-- **→ Mariem** : schéma JSON des mesures et colonnes des tables temps réel (`docs/contrat_donnees_kafka.md`, `hive/realtime_tables.sql`).
-  Le dédoublonnage en zone curated se fait sur `reading_id`.
-- **→ Lina** : `data/seeds/*.csv` pour créer et remplir `households`, `meters` (`meter_num` = colonne `--split-by`), `regions`, `tariffs`.
-  Garder l'ordre des colonnes de `tariffs` (le job d'alertes lit l'import Sqoop sans en-tête).
-- **← Maryem** : les logs Flume doivent utiliser les mêmes `household_id` (`MAC…`) et `meter_id` (`MTR…`) — liste dans `data/seeds/meters.csv`.
+## Résultats (rejeu complet de la semaine)
+
+| Mesure | Valeur |
+|---|---|
+| Messages Kafka = lignes archivées | 66 875 = 66 875 (aucune perte, aucun doublon) |
+| Événements de logs des passerelles | 67 308 (7 types) |
+| Alertes temps réel | 167 (99 seuil dépassé, 66 hausses brutales, 2 absences de données) |
+| Anomalies (traitement par lots) | 611 |
+| Consommation totale / disponibilité des mesures | 17 203 kWh / 99,52 % |
+
+Fichiers et captures : `docs/preuves/`. Réponses aux questions du professeur :
+`docs/reponses_questions_professeur.md`.
+
+## Livrables
+
+| Livrable | Fichier |
+|---|---|
+| Rapport de recherche (cahier des charges) | `Cahier_des_charges_Big_Data_Energie.docx` |
+| 3.1 Présentation | `docs/Presentation_Big_Data_Energie.pptx`, `docs/Plateforme Big Data de suivi énergétique en temps.pptx` |
+| 3.2 Démonstration | `demo/demo.sh`, `dev/demo_local.ps1`, `tests/run_all.sh` |
+| 3.3 Annexe d'installation | `docs/Annexe_installation.docx` |
+| Dossier de soutenance | `docs/Dossier de soutenance — Plateforme Big Data de suivi énergétique.pdf` |
